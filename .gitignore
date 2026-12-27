@@ -1,0 +1,26 @@
+# Local configuration and backups
+/config/*.local.*
+/config/*.bak
+*.bak
+.env
+.env.*
+.codex/
+.vscode/
+.idea/
+node_modules/
+*.log
+*.tmp
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Runtime messages, previews, tests and machine-specific startup scripts
+/server/renders/
+/server/reports/
+/server/bridge/
+/server/ps-test-*.json
+/server/*-report*.json
+/server/Codex-AfterEffects-MCP-*.jsx
+disable-autostart.flag
+/server/assets/*
+!/server/assets/Star-Trails.png
