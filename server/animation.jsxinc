@@ -1,0 +1,173 @@
+// Keyframes, keyframe inspection, motion presets, static transforms and markers.
+function aeAnimation(h){
+    var has=h.has,fail=h.fail,prop=h.prop;
+    var transforms={position:"ADBE Position",anchor:"ADBE Anchor Point",scale:"ADBE Scale",
+        rotation:"ADBE Rotate Z",opacity:"ADBE Opacity",rotationX:"ADBE Rotate X",rotationY:"ADBE Rotate Y",
+        orientation:"ADBE Orientation",pointOfInterest:"ADBE Anchor Point"};
+    var trims={trimStart:"ADBE Vector Trim Start",trimEnd:"ADBE Vector Trim End",trimOffset:"ADBE Vector Trim Offset"};
+    var fx={glowIntensity:["glow",4],blur:["blur",1],slider:["slider",1]};
+    function get(l,key){
+        var p,t,eo=l instanceof CameraLayer||l instanceof LightLayer;
+        if(has(transforms,key)){
+            if(key==="pointOfInterest"&&!eo)fail("Point of interest requires a camera or light.");
+            if(eo&&(key==="anchor"||key==="scale"||key==="opacity"))fail("Unavailable camera/light property.");
+            if(!eo&&!l.threeDLayer&&(key==="orientation"||key==="rotationX"||key==="rotationY"))fail("Choose a 3D layer.");
+            p=prop(prop(l,"ADBE Transform Group"),transforms[key]);
+        }else if(has(trims,key)){
+            t=h.find(h.groupOf(l),"ADBE Vector Filter - Trim");
+            if(!t)fail("Add trimEnd or trimStart using ae_shape_style first.");
+            p=prop(t,trims[key]);
+        }else if(has(fx,key)){
+            t=h.find(prop(l,"ADBE Effect Parade"),h.effects[fx[key][0]]);
+            if(!t)fail("Apply the matching ae_effect first.");
+            p=prop(t,fx[key][1]);
+        }else if(key==="zoom"){
+            p=prop(prop(l,"ADBE Camera Options Group"),"ADBE Camera Zoom");
+        }else fail("Unknown animated property.");
+        if(p.isSeparationLeader&&p.dimensionsSeparated)fail("Rejoin position dimensions in AE first.");
+        return p;
+    }
+    function value(p,v,l){
+        if(h.isArray(v)){
+            // Windows AE 26 may expose the dormant Z coordinate even for a 2D AV layer.
+            var twoD=h.isAV(l)&&!l.threeDLayer;
+            if(twoD&&v.length===3&&p.value.length===3&&v[2]!==p.value[2])fail("Enable 3D before changing the Z coordinate.");
+            return h.vector(p,v,twoD);
+        }
+        if(typeof p.value!=="number")fail("Expected a vector for this property.");
+        if((p.hasMin&&v<p.minValue)||(p.hasMax&&v>p.maxValue))fail("Value is outside the native property range.");
+        return v;
+    }
+    function layerInfo(l,c,a){
+        var out=h.info(l,a.includeText),t=h.eq(a.time,c.time),k,p,g,i,s;
+        h.checkTime(c,t,true);
+        out.transforms={};out.effects=[];out.time=t;
+        for(k in transforms)if(has(transforms,k)){
+            try{p=get(l,k);out.transforms[k]={value:p.valueAtTime(t,true),keys:p.numKeys};}catch(ignore){}
+        }
+        try{
+            g=l.property("ADBE Effect Parade");
+            if(g)for(i=1;i<=Math.min(100,g.numProperties);i++){
+                p=g.property(i);out.effects.push({index:i,name:String(p.name),matchName:String(p.matchName),enabled:!!p.enabled});
+            }
+        }catch(ignore2){}
+        try{out.masks=prop(l,"ADBE Mask Parade").numProperties;}catch(ignore3){}
+        try{out.matteId=l.trackMatteLayer?l.trackMatteLayer.id:0;}catch(ignore4){}
+        try{if(l instanceof CameraLayer)out.zoom=get(l,"zoom").valueAtTime(t,true);}catch(ignore5){}
+        return out;
+    }
+    function transform(l,c,a){
+        var edits=[],k,p,i;
+        for(k in transforms)if(has(transforms,k)&&has(a,k)){
+            p=h.writable(get(l,k));
+            edits.push({p:p,old:p.value,v:value(p,a[k],l)});
+        }
+        try{for(i=0;i<edits.length;i++)edits[i].p.setValue(edits[i].v);}
+        catch(e){for(i--;i>=0;i--)try{edits[i].p.setValue(edits[i].old);}catch(ignore){}throw e;}
+        return layerInfo(l,c,{});
+    }
+    function interp(t){
+        var types=KeyframeInterpolationType;
+        if(t===types.LINEAR)return "linear";
+        if(t===types.BEZIER)return "bezier";
+        if(t===types.HOLD)return "hold";
+        return String(t);
+    }
+    function eases(list){
+        var out=[];
+        for(var i=0;i<list.length;i++)out.push({speed:list[i].speed,influence:list[i].influence});
+        return out;
+    }
+    function read(l,a){
+        var p=get(l,a.property),off=a.offset||0,n=a.limit||50,count=p.numKeys,i,k,out=[];
+        for(i=1+off;i<=Math.min(count,off+n);i++){
+            k={time:p.keyTime(i),value:p.keyValue(i),incoming:interp(p.keyInInterpolationType(i)),outgoing:interp(p.keyOutInterpolationType(i))};
+            if(k.incoming==="bezier")k.easeIn=eases(p.keyInTemporalEase(i));
+            if(k.outgoing==="bezier")k.easeOut=eases(p.keyOutTemporalEase(i));
+            out.push(k);
+        }
+        return {layerId:l.id,property:a.property,items:out,total:count,nextOffset:off+n<count?off+n:null};
+    }
+    function interpolate(p,idx,k){
+        var t=KeyframeInterpolationType,kind=k.ease||"linear",inn=t.LINEAR,out=t.LINEAR,i,dim=1,a=[],b=[];
+        if(kind==="hold")inn=out=t.HOLD;
+        if(kind==="ease"||kind==="easeIn")inn=t.BEZIER;
+        if(kind==="ease"||kind==="easeOut")out=t.BEZIER;
+        if(inn===t.BEZIER||out===t.BEZIER){
+            if(p.propertyValueType===PropertyValueType.TwoD)dim=2;
+            if(p.propertyValueType===PropertyValueType.ThreeD)dim=3;
+            for(i=0;i<dim;i++){
+                a.push(new KeyframeEase(0,k.influence||50));
+                b.push(new KeyframeEase(0,k.influence||50));
+            }
+            p.setTemporalEaseAtKey(idx,a,b);
+        }
+        p.setInterpolationTypeAtKey(idx,inn,out);
+    }
+    function write(l,c,a){
+        var p=get(l,a.property),i,v=[],t=[],idx,old=p.numKeys;
+        if(!p.canVaryOverTime||p.expressionEnabled)fail("This property cannot be animated or has an expression.");
+        for(i=0;i<a.keys.length;i++){
+            h.checkTime(c,a.keys[i].time,true);
+            t.push(a.keys[i].time);v.push(value(p,a.keys[i].value,l));
+            if(!a.replace&&old&&Math.abs(p.keyTime(p.nearestKeyIndex(t[i]))-t[i])<.000001)
+                fail("Key already exists at this time. Pass replace:true with the complete key list.");
+        }
+        // Validate every value and time before clearing any existing keys.
+        if(a.replace)for(i=old;i>0;i--)p.removeKey(i);
+        p.setValuesAtTimes(t,v);
+        for(i=0;i<t.length;i++){
+            idx=p.nearestKeyIndex(t[i]);
+            if(Math.abs(p.keyTime(idx)-t[i])>.0001)fail("AE adjusted keyframe time. Inspect ae_read_keys.");
+            interpolate(p,idx,a.keys[i]);
+        }
+        return {layerId:l.id,property:a.property,written:t.length,total:p.numKeys};
+    }
+    function motion(l,c,a){
+        var name=a.preset,key="opacity";
+        if(name==="spin")key="rotation";
+        else if(name==="pop")key="scale";
+        else if(name.indexOf("slide")===0)key="position";
+        var p=get(l,key),keys=[],start=a.from,end=a.to,v,i,d,a1,a2;
+        if(p.numKeys&&!a.replace)fail("Motion would change existing keys. Use replace:true to confirm replacement.");
+        h.checkTime(c,start,false);h.checkTime(c,end,true);
+        v=p.valueAtTime(start,true);
+        function append(t,value,ease){keys.push({time:t,value:value,ease:ease||"ease",influence:55});}
+        if(name==="fadeIn"){append(start,0);append(end,v);}
+        else if(name==="fadeOut"){append(start,v);append(end,0);}
+        else if(name==="spin"){append(start,v,"linear");append(end,v+h.eq(a.degrees,360),"linear");}
+        else if(name==="pop"){
+            a1=[];a2=[];
+            for(i=0;i<v.length;i++){
+                if(i===2&&!l.threeDLayer){a1.push(v[i]);a2.push(v[i]);}
+                else{a1.push(v[i]*.72);a2.push(v[i]*1.08);}
+            }
+            append(start,a1);append(start+(end-start)*.68,a2);append(end,v);
+        }else{
+            a1=v.slice(0);d=h.eq(a.distance,120);
+            if(name==="slideUp")a1[1]+=d;
+            if(name==="slideDown")a1[1]-=d;
+            if(name==="slideLeft")a1[0]+=d;
+            if(name==="slideRight")a1[0]-=d;
+            append(start,a1);append(end,v);
+        }
+        return write(l,c,{property:key,keys:keys,replace:!!a.replace});
+    }
+    function marker(l,c,a){
+        h.checkTime(c,a.time,false);h.checkTime(c,a.time+(a.duration||0),true);
+        var p=l?prop(l,"ADBE Marker"):c.markerProperty,m=new MarkerValue(a.comment);
+        if(a.duration)m.duration=a.duration;
+        p.setValueAtTime(a.time,m);
+        return {layerId:l?l.id:0,time:a.time,markers:p.numKeys};
+    }
+    return function(key,r,l,a){
+        var c=r.c;
+        if(key==="layer_info")return layerInfo(l,c,a);
+        if(key==="transform")return transform(l,c,a);
+        if(key==="keyframes")return write(l,c,a);
+        if(key==="read_keys")return read(l,a);
+        if(key==="motion")return motion(l,c,a);
+        if(key==="marker")return marker(l,c,a);
+        fail("Unknown animation operation.");
+    };
+}

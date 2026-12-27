@@ -1,0 +1,70 @@
+// Strict JSON subset for hosts with no native JSON object. No eval or source interpolation.
+function aeJSON(){
+    function stringify(x,depth){
+        var list=[],k,i,t=typeof x;
+        if((depth||0)>30)throw Error("Response nesting limit");
+        if(x===null||t==="undefined")return "null";
+        if(t==="boolean")return String(x);
+        if(t==="number")return isFinite(x)?String(x):"null";
+        if(t==="string")return '"'+x.replace(/[\x00-\x1f"\\\x7f-\uffff]/g,function(c){
+            return "\\u"+("0000"+c.charCodeAt(0).toString(16)).slice(-4);
+        })+'"';
+        if(Object.prototype.toString.call(x)==="[object Array]"){
+            for(i=0;i<x.length;i++)list.push(stringify(x[i],(depth||0)+1));
+            return "["+list.join(",")+"]";
+        }
+        for(k in x)if(Object.prototype.hasOwnProperty.call(x,k))list.push(stringify(k)+":"+stringify(x[k],(depth||0)+1));
+        return "{"+list.join(",")+"}";
+    }
+    function parse(text){
+        var at=0,count=0,esc={'"':'"',"/":"/","\\":"\\",b:"\b",n:"\n",f:"\f",r:"\r",t:"\t"};
+        function bad(){throw Error("Invalid JSON at "+at);}
+        function spaces(){while(at<text.length&&/[\t\n\r ]/.test(text.charAt(at)))at++;}
+        function take(ch){spaces();if(text.charAt(at)!==ch)bad();at++;}
+        function string(){
+            var out="",c,m;
+            take('"');
+            while(at<text.length){
+                c=text.charAt(at++);
+                if(c==='"')return out;
+                if(c==="\\"){
+                    c=text.charAt(at++);
+                    if(c==="u"){
+                        m=text.substr(at,4);
+                        if(!/^[a-f0-9]{4}$/i.test(m))bad();
+                        out+=String.fromCharCode(parseInt(m,16));at+=4;
+                    }else if(Object.prototype.hasOwnProperty.call(esc,c))out+=esc[c];
+                    else bad();
+                }else if(c.charCodeAt(0)<32)bad();else out+=c;
+            }
+            bad();
+        }
+        function next(level){
+            if(level>20||++count>16000)bad();
+            spaces();
+            var c=text.charAt(at),q,o,k,n;
+            if(c==='"')return string();
+            if(c==="{"||c==="["){
+                q=c==="{"?"}":"]";o=c==="{"?{}:[];at++;spaces();
+                if(text.charAt(at)===q){at++;return o;}
+                while(true){
+                    if(c==="{"){
+                        k=string();
+                        if(k==="__proto__"||k==="prototype"||k==="constructor"||Object.prototype.hasOwnProperty.call(o,k))bad();
+                        take(":");o[k]=next(level+1);
+                    }else o.push(next(level+1));
+                    spaces();if(text.charAt(at)===q){at++;return o;}take(",");
+                }
+            }
+            if(text.substr(at,4)==="true"){at+=4;return true;}
+            if(text.substr(at,5)==="false"){at+=5;return false;}
+            if(text.substr(at,4)==="null"){at+=4;return null;}
+            n=/^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.substring(at,at+80));
+            if(!n||!isFinite(Number(n[0])))bad();at+=n[0].length;return Number(n[0]);
+        }
+        var result=next(0);
+        spaces();if(at!==text.length)bad();return result;
+    }
+    return {parse:parse,stringify:stringify};
+}
+if(typeof module!=="undefined"&&module.exports)module.exports=aeJSON;

@@ -1,0 +1,6 @@
+[mcp_servers.aftereffects]
+command = "C:\\Program Files\\nodejs\\node.exe"
+args = ["D:\\MCP\\AfterEffects-MCP-1.0.0\\server\\aftereffects.cjs"]
+enabled = true
+startup_timeout_sec = 20
+tool_timeout_sec = 600

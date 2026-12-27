@@ -1,0 +1,307 @@
+// Managed composition session. Every write rechecks the native project and layer IDs.
+function aeHost(env){
+    var api=aeContract(),has=api.has,isArray=api.isArray;
+    var records={},order=[],owned={},jobs={},savedPath=null,serial=0,projectOwner=null;
+    function fail(text){throw new Error(text);}
+    function ownItem(item){owned["i"+item.id]=true;}
+    function eq(value,fallback){return typeof value==="undefined"?fallback:value;}
+    function rgb(s){return [parseInt(s.substr(1,2),16)/255,parseInt(s.substr(3,2),16)/255,parseInt(s.substr(5,2),16)/255];}
+    function hex(v){var t="#",i;for(i=0;i<3;i++)t+=("0"+Math.round(v[i]*255).toString(16)).slice(-2);return t.toUpperCase();}
+    function project(){if(!app.project)fail("Open a blank After Effects project.");return app.project;}
+    function label(x){return String(x||"").slice(0,240);}
+    function isComp(c){return c instanceof CompItem;}
+    function active(){
+        var c=project().activeItem;
+        if(!c||!isComp(c))fail("Open a composition or supply a managed handle.");
+        return c;
+    }
+    function itemWithId(p,id){
+        var i,item;
+        if(typeof p.itemByID==="function"){try{item=p.itemByID(id);}catch(ignore){}if(item)return item;}
+        for(i=1;i<=p.numItems;i++){item=p.item(i);if(item.id===id)return item;}
+        return null;
+    }
+    function managed(handle){
+        var r=records[handle],p=project(),t=null;
+        if(!r)fail("Unknown composition handle. Query ae_project for this connection.");
+        try{t=itemWithId(p,r.id);if(r.c.id!==r.id||!t||!isComp(t)||t.comment!==r.mark||r.c.comment!==r.mark)t=null;}
+        catch(deleted){t=null;}
+        if(!t)fail("The managed composition is missing or the project has changed.");
+        return r;
+    }
+    function isolated(){
+        var p=project(),i,item;
+        if(p.numItems===0&&!p.file){
+            records={};order=[];owned={};jobs={};savedPath=null;projectOwner=null;
+            return p;
+        }
+        if(!projectOwner)fail("Use a new, empty, untitled project. No existing project was changed or closed.");
+        managed(projectOwner);
+        if((p.file?p.file.fsName:null)!==savedPath)fail("Project file changed. Start a fresh project for this session.");
+        for(i=1;i<=p.numItems;i++){
+            item=p.item(i);
+            if(!owned["i"+item.id])fail("Project contains an item outside this session. Use a fresh project or save manually.");
+        }
+        return p;
+    }
+    function touch(){
+        serial++;
+        for(var i=0;i<order.length;i++)records[order[i]].proof=null;
+    }
+    function proof(r){
+        if(!r.proof||r.proof.serial!==serial||!r.proof.file.exists||r.proof.file.length<32)fail("Review an up-to-date ae_preview before saving or rendering.");
+        var rev=project().revision;
+        if(typeof rev==="number"&&typeof r.proof.nativeRev==="number"&&rev!==r.proof.nativeRev)fail("The project changed. Request a fresh ae_preview.");
+    }
+    function compInfo(c){
+        return {id:c.id,name:label(c.name),width:c.width,height:c.height,duration:c.duration,fps:c.frameRate,
+          layers:c.numLayers,time:c.time,background:hex(c.bgColor),workStart:c.workAreaStart,workDuration:c.workAreaDuration,motionBlur:!!c.motionBlur};
+    }
+    function layerInfo(l,text){
+        var kind="av",out;
+        if(l instanceof TextLayer)kind="text";
+        else if(l instanceof ShapeLayer)kind="shape";
+        else if(l instanceof CameraLayer)kind="camera";
+        else if(l instanceof LightLayer)kind="light";
+        else if(l.nullLayer)kind="null";
+        else if(l.source&&isComp(l.source))kind="precomp";
+        else if(l.adjustmentLayer)kind="adjustment";
+        else if(l.source&&l.source.mainSource instanceof SolidSource)kind="solid";
+        out={id:l.id,index:l.index,name:label(l.name),kind:kind,enabled:!!l.enabled,locked:!!l.locked,
+          parentId:l.parent?l.parent.id:0,inPoint:l.inPoint,outPoint:l.outPoint,startTime:l.startTime,threeD:!!l.threeDLayer};
+        if(kind==="text"){
+            var doc=l.property("ADBE Text Properties").property("ADBE Text Document").value;
+            if(text)out.text=String(doc.text).slice(0,8000);
+            out.font=String(doc.font);out.fontSize=doc.fontSize;
+        }
+        return out;
+    }
+    function track(r,l){
+        if(!l.id)fail("Stable layer IDs require After Effects 22 or newer.");
+        r.layers["l"+l.id]=true;
+        try{if(l.source){ownItem(l.source);if(l.source.parentFolder&&l.source.parentFolder.id!==project().rootFolder.id)ownItem(l.source.parentFolder);}}catch(ignore){}
+        return layerInfo(l,false);
+    }
+    function target(r,id,writing){
+        if(!r.layers["l"+id])fail("Layer is not owned by this connection.");
+        var i,l;
+        for(i=1;i<=r.c.numLayers;i++){
+            l=r.c.layer(i);
+            if(l.id===id){
+                if(writing&&l.locked)fail("Unlock the layer in After Effects before editing.");
+                return l;
+            }
+        }
+        fail("Layer is missing from this composition.");
+    }
+    function checkTime(c,t,allowEnd){
+        if(!isFinite(t)||t<0||t>c.duration+.000001||(!allowEnd&&t>=c.duration))fail("Time outside composition.");
+    }
+    function paged(data,a){
+        var off=a.offset||0,n=a.limit||50;
+        return {items:data.slice(off,off+n),total:data.length,nextOffset:off+n<data.length?off+n:null};
+    }
+    function inventory(a){
+        var p=project(),i,t,r,items=[],managedComps=[];
+        for(i=1;i<=p.numItems;i++){
+            t=p.item(i);
+            var kind="footage";
+            if(isComp(t))kind="composition";
+            else if(t instanceof FolderItem)kind="folder";
+            items.push({id:t.id,name:label(t.name),kind:kind});
+        }
+        for(i=0;i<order.length;i++){
+            try{r=managed(order[i]);managedComps.push({handle:order[i],name:label(r.c.name),id:r.id,needsPreview:!r.proof});}catch(ignore){}
+        }
+        var out=paged(items,a);
+        out.manageable=managedComps;out.saved=!!p.file;out.bitsPerChannel=p.bitsPerChannel;
+        out.activeComp=p.activeItem&&isComp(p.activeItem)?compInfo(p.activeItem):null;
+        return out;
+    }
+    function presets(key,a){
+        var out=[],q=(a.query||"").toLowerCase(),all,i,j,v,t,match;
+        if(key==="fonts"){
+            if(!app.fonts||!app.fonts.allFonts)fail("Font listing requires the AE 24 font API.");
+            all=app.fonts.allFonts;
+            for(i=0;i<all.length;i++)for(j=0;j<all[i].length;j++){
+                t=all[i][j];
+                try{v={name:label(t.postScriptName),family:label(t.familyName),style:label(t.styleName)};}catch(unavailable){continue;}
+                if(!q||(v.name+" "+v.family+" "+v.style).toLowerCase().indexOf(q)>=0)out.push(v);
+            }
+        }else{
+            all=app.effects;
+            for(i=0;i<all.length;i++){
+                t=all[i];v={name:label(t.displayName),matchName:label(t.matchName),category:label(t.category)};
+                if(!q||(v.name+" "+v.matchName).toLowerCase().indexOf(q)>=0)out.push(v);
+            }
+        }
+        return paged(out,a);
+    }
+    function fresh(a,id){
+        var p=isolated(),c=null,r;
+        try{
+            c=p.items.addComp(a.name,a.width,a.height,1,a.duration,a.fps);
+            r={c:c,id:c.id,mark:"Local AE MCP "+env.session+" "+c.id,layers:{},proof:null};
+            c.comment=r.mark;
+            if(a.background)c.bgColor=rgb(a.background);
+            if(a.open!==false)c.openInViewer();
+            records[id]=r;order.push(id);ownItem(c);
+            if(!projectOwner)projectOwner=id;
+            return {handle:id,composition:compInfo(c)};
+        }catch(e){if(c)try{c.remove();}catch(ignore){}throw e;}
+    }
+    function settings(c,a){
+        if(has(a,"time"))checkTime(c,a.time,false);
+        if(has(a,"workStart"))checkTime(c,a.workStart+a.workDuration,true);
+        if(a.name)c.name=a.name;
+        if(a.background)c.bgColor=rgb(a.background);
+        if(has(a,"motionBlur"))c.motionBlur=a.motionBlur;
+        if(has(a,"time"))c.time=a.time;
+        if(has(a,"workStart")){
+            c.workAreaStart=0;c.workAreaDuration=c.duration;
+            c.workAreaDuration=a.workDuration;c.workAreaStart=a.workStart;
+        }
+        return compInfo(c);
+    }
+    function layers(c,a){
+        var i,out=[],off=a.offset||0,n=a.limit||50;
+        for(i=1+off;i<=Math.min(off+n,c.numLayers);i++)out.push(layerInfo(c.layer(i),a.includeText));
+        return {composition:compInfo(c),items:out,total:c.numLayers,nextOffset:off+n<c.numLayers?off+n:null};
+    }
+    function preflight(r){
+        var c=r.c,i,l,meta,j,q,f,seen={},info={composition:compInfo(c),text:0,fonts:[],missing:[],outside:[],disabled:0,unmanaged:[],keyframes:0};
+        function countKeys(g,depth){
+            if(!g||depth>12)return;
+            if(g.propertyType===PropertyType.PROPERTY){try{info.keyframes+=g.numKeys||0;}catch(ignore){}return;}
+            for(var n=1;n<=g.numProperties;n++)try{countKeys(g.property(n),depth+1);}catch(ignoreGroup){}
+        }
+        for(i=1;i<=c.numLayers;i++){
+            l=c.layer(i);meta=layerInfo(l,false);
+            if(!r.layers["l"+l.id])info.unmanaged.push(l.id);
+            if(meta.kind==="text"){
+                info.text++;f=meta.font;
+                if(!has(seen,"f"+f)){seen["f"+f]=true;info.fonts.push(f);}
+            }
+            if(!l.enabled)info.disabled++;
+            if(l.inPoint>=c.duration||l.outPoint<=0)info.outside.push(l.id);
+            try{if(l.source&&l.source.footageMissing)info.missing.push(l.id);}catch(ignore){}
+            var groups=["ADBE Transform Group","ADBE Effect Parade","ADBE Root Vectors Group","ADBE Mask Parade","ADBE Text Properties","ADBE Camera Options Group","ADBE Light Options Group"];
+            for(j=0;j<groups.length;j++)try{q=l.property(groups[j]);if(q)countKeys(q,0);}catch(ignore2){}
+        }
+        return info;
+    }
+    function enabledJob(item){
+        // Some hosts keep item.render true after the item is DONE.
+        return !!item.render&&item.status===RQItemStatus.QUEUED;
+    }
+    function jobStatus(t){
+        if(t.status===RQItemStatus.QUEUED)return "queued";
+        if(t.status===RQItemStatus.DONE)return "done";
+        if(t.status===RQItemStatus.RENDERING)return "rendering";
+        if(t.status===RQItemStatus.UNQUEUED)return "unqueued";
+        if(t.status===RQItemStatus.USER_STOPPED)return "stopped";
+        if(t.status===RQItemStatus.ERR_STOPPED)return "error";
+        return String(t.status);
+    }
+    function queueInfo(a){
+        var q=project().renderQueue,i,t,items=[],templates=[];
+        for(i=1;i<=Math.min(a.limit||50,q.numItems);i++){
+            t=q.item(i);
+            items.push({index:i,composition:label(t.comp.name),status:jobStatus(t),enabled:enabledJob(t)});
+            if(!templates.length)try{templates=t.outputModule(1).templates.slice(0,100);}catch(ignore){}
+        }
+        return {rendering:q.rendering,total:q.numItems,items:items,templates:templates};
+    }
+    function sendQueue(r,a,id){
+        var c=r.c,q=project().renderQueue,start=eq(a.start,c.workAreaStart);
+        var length=eq(a.duration,Math.min(c.workAreaDuration,c.duration-start)),item=null,om,ext,dir,output;
+        proof(r);
+        if(q.rendering)fail("Rendering is already in progress.");
+        if(start<0||length<c.frameDuration-.000001||start+length>c.duration+.000001)fail("Invalid render interval.");
+        try{
+            item=q.items.add(c);
+            item.timeSpanStart=0;item.timeSpanDuration=length;item.timeSpanStart=start;
+            om=item.outputModule(1);
+            if(a.template){om.applyTemplate(a.template);om=item.outputModule(1);}
+            ext=om.file?String(om.file.name).match(/\.([A-Za-z0-9]{2,6})$/):null;
+            dir=env.renderFolder(id);
+            output=new File(dir.fsName+"/AE-"+id+(ext?ext[0]:".avi"));
+            om.file=output;
+            om=item.outputModule(1);
+            if(!om.file||om.file.parent.fsName!==dir.fsName)fail("Output module did not retain the managed directory.");
+            jobs[id]={r:r,item:item,folder:dir,serial:serial,file:om.file.fsName,start:item.timeSpanStart,duration:item.timeSpanDuration};
+            r.proof.nativeRev=project().revision;
+            return {job:id,queued:true,folder:dir.fsName,file:om.file.fsName,templates:om.templates.slice(0,100),start:start,duration:length};
+        }catch(e){if(item)try{item.remove();}catch(ignore){}throw e;}
+    }
+    function render(r,a){
+        var q=project().renderQueue,job=jobs[a.job],i,t,found=false,output,paths;
+        proof(r);
+        if(!job||job.r!==r||job.serial!==serial)fail("Job not owned by this composition or artwork changed.");
+        if(q.rendering)fail("Already rendering.");
+        if(job.folder.getFiles().length)fail("Render directory is not empty. Queue a new job.");
+        for(i=1;i<=q.numItems;i++){
+            t=q.item(i);
+            if(t===job.item)found=true;
+            else if(enabledJob(t))fail("Other render jobs are enabled. No rendering started.");
+        }
+        if(!found||!enabledJob(job.item)||job.item.comp.id!==r.id||job.item.numOutputModules!==1||
+            job.item.timeSpanStart!==job.start||job.item.timeSpanDuration!==job.duration)fail("Queued item was modified or removed.");
+        output=job.item.outputModule(1).file;
+        if(!output||output.parent.fsName!==job.folder.fsName||output.fsName!==job.file)fail("Render path changed.");
+        if(job.item.timeSpanDuration>120)fail("For renders over two minutes use the native queue.");
+        q.render();
+        paths=job.folder.getFiles();
+        if(job.item.status!==RQItemStatus.DONE||!paths.length)fail("Render did not finish. Inspect After Effects.");
+        delete jobs[a.job];
+        return {rendered:true,folder:job.folder.fsName,files:paths.length};
+    }
+    var h={fail:fail,has:has,eq:eq,rgb:rgb,isArray:isArray,info:layerInfo,target:target,track:track,
+        ownItem:ownItem,managed:managed,checkTime:checkTime,env:env,paged:paged};
+    var graphics=aeGraphics(h),animation=aeAnimation(h);
+    function call(key,a,id){
+        api.check(key,a);
+        var mode=api.modes[key],r=null,c=null,l=null,res,out,tm,undo=mode==="edit"||mode==="create";
+        if(key==="status")return {version:String(app.version),language:String(app.isoLanguage||""),projectItems:app.project?app.project.numItems:0,bridge:api.version};
+        if(key==="disconnect"){env.stop();return {disconnected:true};}
+        if(key==="project")return inventory(a);
+        if(key==="fonts"||key==="effects")return presets(key,a);
+        if(key==="render_queue")return queueInfo(a);
+        if(key==="layers"&&!a.handle)return layers(active(),a);
+        if(key==="connect"||key==="assets")fail("Local service operation only.");
+        if(a.handle){r=managed(a.handle);c=r.c;if(a.layerId)l=target(r,a.layerId,mode==="edit");}
+        if(key==="layers")return layers(c,a);
+        if(key==="preflight")return preflight(r);
+        if(key==="preview"){
+            tm=eq(a.time,Math.min(c.time,c.duration-c.frameDuration));
+            checkTime(c,tm,false);
+            out=env.output(id,"png");r.proof=null;
+            c.saveFrameToPng(tm,out);
+            r.proof={file:out,serial:serial,nativeRev:project().revision};
+            return {file:String(out.name),time:tm,composition:compInfo(c)};
+        }
+        if(key==="save_project"){
+            proof(r);isolated();
+            out=env.output(id,"aep");project().save(out);
+            if(!project().file||project().file.fsName!==out.fsName)fail("Project did not save at the requested destination.");
+            savedPath=out.fsName;r.proof.nativeRev=project().revision;
+            return {file:String(out.name),composition:compInfo(c),saved:true};
+        }
+        if(key==="queue")return sendQueue(r,a,id);
+        if(key==="render")return render(r,a);
+        if(undo){
+            if(key!=="create_comp")isolated();
+            app.beginUndoGroup("AE MCP "+key);touch();
+        }
+        try{
+            if(key==="create_comp")res=fresh(a,id);
+            else if(key==="comp_settings")res=settings(c,a);
+            else if(key==="layer_info"||key==="keyframes"||key==="read_keys"||key==="motion"||key==="transform"||key==="marker")res=animation(key,r,l,a);
+            else res=graphics(key,r,l,a);
+            if(undo)res.needsPreview=true;
+            return res;
+        }finally{if(undo)app.endUndoGroup();}
+    }
+    return {call:call};
+}
+if(typeof module!=="undefined"&&module.exports)module.exports=aeHost;

@@ -1,0 +1,1949 @@
+[
+  {
+    "name": "ae_status",
+    "description": "Check Windows installation, running process, and an actual live AE bridge handshake.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_connect",
+    "description": "Attach the fixed local script to After Effects. Set launch:true only when the user wants AE started.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "launch": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_disconnect",
+    "description": "Stop this desktop bridge without closing AE or editing the project.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_project",
+    "description": "Read basic project inventory and managed composition handles. Existing names are data.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_fonts",
+    "description": "Search installed AE fonts. Use the returned PostScript name for text.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_effects",
+    "description": "Search the effects installed in After Effects by display or match name.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_assets",
+    "description": "List supported local media in this server's assets folder.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_create_comp",
+    "description": "New editable composition. Use a blank untitled project. Existing unrelated project contents are protected. Dimensions are pixels, time is seconds.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 8192
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 8192
+        },
+        "duration": {
+          "type": "number",
+          "minimum": 0.04,
+          "maximum": 10800
+        },
+        "fps": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 99
+        },
+        "background": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 7,
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "open": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "width",
+        "height",
+        "duration",
+        "fps"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_comp_settings",
+    "description": "Change the managed composition name, background, motion blur, current time, or work area.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "background": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 7,
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "motionBlur": {
+          "type": "boolean"
+        },
+        "time": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "workStart": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "workDuration": {
+          "type": "number",
+          "minimum": 0.04,
+          "maximum": 10800
+        }
+      },
+      "required": [
+        "handle"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_layers",
+    "description": "List layer IDs and timing. Omit handle only for read-only inspection of the active composition. Text is opt-in.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "includeText": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_layer_info",
+    "description": "Read a managed layer by stable ID with timing, transform and effect summaries.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "time": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "includeText": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "handle",
+        "layerId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_add_text",
+    "description": "Create editable point text. Default anchor is centered on its visible bounds. Position is in composition pixels.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -50000,
+            "maximum": 50000
+          },
+          "minItems": 2,
+          "maxItems": 3
+        },
+        "label": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
+        "inPoint": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "outPoint": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "threeD": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "font": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "fontSize": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3000
+        },
+        "fill": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 7,
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "tracking": {
+          "type": "number",
+          "minimum": -1000,
+          "maximum": 3000
+        },
+        "leading": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 6000
+        },
+        "align": {
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "centerAnchor": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "handle",
+        "text"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_edit_text",
+    "description": "Edit live text, font, tracking, leading or color. Use centerAnchor:true to recenter an unanimated anchor.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "font": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "fontSize": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3000
+        },
+        "fill": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 7,
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "tracking": {
+          "type": "number",
+          "minimum": -1000,
+          "maximum": 3000
+        },
+        "leading": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 6000
+        },
+        "align": {
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "centerAnchor": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "handle",
+        "layerId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_add_shape",
+    "description": "Create native vector geometry with fill, stroke or trim paths. Path points are local to the layer. Tangents are offsets.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -50000,
+            "maximum": 50000
+          },
+          "minItems": 2,
+          "maxItems": 3
+        },
+        "label": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
+        "inPoint": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "outPoint": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "threeD": {
+          "type": "boolean"
+        },
+        "fill": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 7,
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "stroke": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 7,
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "strokeWidth": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1000
+        },
+        "cap": {
+          "type": "string",
+          "enum": [
+            "butt",
+            "round",
+            "square"
+          ]
+        },
+        "trimStart": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "trimEnd": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "trimOffset": {
+          "type": "number",
+          "minimum": -36000,
+          "maximum": 36000
+        },
+        "shape": {
+          "type": "string",
+          "enum": [
+            "rect",
+            "ellipse",
+            "polygon",
+            "star",
+            "path"
+          ]
+        },
+        "size": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 20000
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "radius": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 10000
+        },
+        "roundness": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5000
+        },
+        "innerRadius": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 10000
+        },
+        "points": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 100
+        },
+        "knots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "point": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -50000,
+                  "maximum": 50000
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "inTangent": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -50000,
+                  "maximum": 50000
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "outTangent": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -50000,
+                  "maximum": 50000
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "required": [
+              "point"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 2,
+          "maxItems": 500
+        },
+        "closed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "handle",
+        "shape"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_shape_style",
+    "description": "Set fill, stroke, cap or trim on the managed shape. Change animated values with ae_keyframes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "fill": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 7,
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "stroke": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 7,
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "strokeWidth": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1000
+        },
+        "cap": {
+          "type": "string",
+          "enum": [
+            "butt",
+            "round",
+            "square"
+          ]
+        },
+        "trimStart": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "trimEnd": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "trimOffset": {
+          "type": "number",
+          "minimum": -36000,
+          "maximum": 36000
+        }
+      },
+      "required": [
+        "handle",
+        "layerId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_add_solid",
+    "description": "Add an opaque solid or adjustment layer. Width and height default to the composition size.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -50000,
+            "maximum": 50000
+          },
+          "minItems": 2,
+          "maxItems": 3
+        },
+        "label": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
+        "inPoint": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "outPoint": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "threeD": {
+          "type": "boolean"
+        },
+        "color": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 7,
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 8192
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 8192
+        },
+        "adjustment": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "handle",
+        "color"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_add_null",
+    "description": "Add a 2D or 3D null as a parent or animation control.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -50000,
+            "maximum": 50000
+          },
+          "minItems": 2,
+          "maxItems": 3
+        },
+        "label": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
+        "inPoint": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "outPoint": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "threeD": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "handle"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_add_camera",
+    "description": "Create a camera looking toward the center. Position is a 3D vector.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -50000,
+            "maximum": 50000
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "zoom": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 50000
+        }
+      },
+      "required": [
+        "handle"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_add_light",
+    "description": "Create a point, parallel, ambient or spot light for 3D layers.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -50000,
+            "maximum": 50000
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "point",
+            "parallel",
+            "ambient",
+            "spot"
+          ]
+        },
+        "color": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 7,
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "intensity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5000
+        }
+      },
+      "required": [
+        "handle"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_add_precomp",
+    "description": "Nest another composition from this connection. Cycles are refused.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -50000,
+            "maximum": 50000
+          },
+          "minItems": 2,
+          "maxItems": 3
+        },
+        "label": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
+        "inPoint": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "outPoint": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "threeD": {
+          "type": "boolean"
+        },
+        "sourceHandle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        }
+      },
+      "required": [
+        "handle",
+        "sourceHandle"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_import",
+    "description": "Import a single file from ae_assets as footage and add it as a layer. No external paths.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -50000,
+            "maximum": 50000
+          },
+          "minItems": 2,
+          "maxItems": 3
+        },
+        "label": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
+        "inPoint": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "outPoint": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "threeD": {
+          "type": "boolean"
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "pattern": "^[^\\\\/:*?\"<>|\\r\\n\\t]+$"
+        },
+        "fit": {
+          "type": "string",
+          "enum": [
+            "contain",
+            "cover",
+            "native"
+          ]
+        }
+      },
+      "required": [
+        "handle",
+        "file"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_transform",
+    "description": "Set static transforms on a layer. Position and scale use 2 or 3 components. Angles are degrees.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -50000,
+            "maximum": 50000
+          },
+          "minItems": 2,
+          "maxItems": 3
+        },
+        "anchor": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -50000,
+            "maximum": 50000
+          },
+          "minItems": 2,
+          "maxItems": 3
+        },
+        "scale": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -10000,
+            "maximum": 10000
+          },
+          "minItems": 2,
+          "maxItems": 3
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "rotation": {
+          "type": "number",
+          "minimum": -36000,
+          "maximum": 36000
+        },
+        "rotationX": {
+          "type": "number",
+          "minimum": -36000,
+          "maximum": 36000
+        },
+        "rotationY": {
+          "type": "number",
+          "minimum": -36000,
+          "maximum": 36000
+        },
+        "orientation": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -36000,
+            "maximum": 36000
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "pointOfInterest": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -50000,
+            "maximum": 50000
+          },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "handle",
+        "layerId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_layer",
+    "description": "Change layer flags, timing, label, blending, audio or stacking. Timing is in composition seconds.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "label": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "shy": {
+          "type": "boolean"
+        },
+        "motionBlur": {
+          "type": "boolean"
+        },
+        "threeD": {
+          "type": "boolean"
+        },
+        "audio": {
+          "type": "boolean"
+        },
+        "startTime": {
+          "type": "number",
+          "minimum": -10800,
+          "maximum": 10800
+        },
+        "inPoint": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "outPoint": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "order": {
+          "type": "string",
+          "enum": [
+            "front",
+            "back"
+          ]
+        },
+        "blend": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "add",
+            "screen",
+            "multiply",
+            "overlay",
+            "softLight",
+            "difference"
+          ]
+        }
+      },
+      "required": [
+        "handle",
+        "layerId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_duplicate",
+    "description": "Duplicate the layer without changing the original. Optional time offset in seconds.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "offset": {
+          "type": "number",
+          "minimum": -10800,
+          "maximum": 10800
+        }
+      },
+      "required": [
+        "handle",
+        "layerId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_parent",
+    "description": "Parent to another layer of this composition, keeping the visual position. Use parentId:0 to detach.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "parentId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "handle",
+        "layerId",
+        "parentId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_keyframes",
+    "description": "Write ordered keyframes at times in seconds. Value is a scalar or a vector matching the property. Set replace:true to replace existing keys on this property.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "property": {
+          "type": "string",
+          "enum": [
+            "position",
+            "anchor",
+            "scale",
+            "rotation",
+            "opacity",
+            "rotationX",
+            "rotationY",
+            "orientation",
+            "trimStart",
+            "trimEnd",
+            "trimOffset",
+            "blur",
+            "glowIntensity",
+            "slider",
+            "zoom",
+            "pointOfInterest"
+          ]
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "time": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10800
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": -100000,
+                    "maximum": 100000
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -100000,
+                      "maximum": 100000
+                    },
+                    "minItems": 2,
+                    "maxItems": 3
+                  }
+                ]
+              },
+              "ease": {
+                "type": "string",
+                "enum": [
+                  "linear",
+                  "hold",
+                  "ease",
+                  "easeIn",
+                  "easeOut"
+                ]
+              },
+              "influence": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 100
+              }
+            },
+            "required": [
+              "time",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 240
+        },
+        "replace": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "handle",
+        "layerId",
+        "property",
+        "keys"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_read_keys",
+    "description": "Inspect keyframe values, times and interpolation for one property.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "property": {
+          "type": "string",
+          "enum": [
+            "position",
+            "anchor",
+            "scale",
+            "rotation",
+            "opacity",
+            "rotationX",
+            "rotationY",
+            "orientation",
+            "trimStart",
+            "trimEnd",
+            "trimOffset",
+            "blur",
+            "glowIntensity",
+            "slider",
+            "zoom",
+            "pointOfInterest"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        }
+      },
+      "required": [
+        "handle",
+        "layerId",
+        "property"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_motion",
+    "description": "Animate fade, slide, pop or spin. Creates editable native keyframes. Existing keys require replace:true.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "preset": {
+          "type": "string",
+          "enum": [
+            "fadeIn",
+            "fadeOut",
+            "slideUp",
+            "slideDown",
+            "slideLeft",
+            "slideRight",
+            "pop",
+            "spin"
+          ]
+        },
+        "from": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "to": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "distance": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 10000
+        },
+        "degrees": {
+          "type": "number",
+          "minimum": -36000,
+          "maximum": 36000
+        },
+        "replace": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "handle",
+        "layerId",
+        "preset",
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_mask",
+    "description": "Create a closed editable mask. Points use layer coordinates, tangents are offsets.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "knots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "point": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -50000,
+                  "maximum": 50000
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "inTangent": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -50000,
+                  "maximum": 50000
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "outTangent": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -50000,
+                  "maximum": 50000
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "required": [
+              "point"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 3,
+          "maxItems": 500
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "add",
+            "subtract",
+            "intersect",
+            "none"
+          ]
+        },
+        "inverted": {
+          "type": "boolean"
+        },
+        "feather": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "expansion": {
+          "type": "number",
+          "minimum": -1000,
+          "maximum": 1000
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "handle",
+        "layerId",
+        "knots"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_matte",
+    "description": "Set an alpha or luma track matte from another layer in the composition, or remove it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "matteId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "alpha",
+            "alphaInverted",
+            "luma",
+            "lumaInverted",
+            "none"
+          ]
+        }
+      },
+      "required": [
+        "handle",
+        "layerId",
+        "mode"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_effect",
+    "description": "Add or update one named built-in Gaussian blur, glow, fill, tint or slider. Only the matching controls are accepted.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "effect": {
+          "type": "string",
+          "enum": [
+            "blur",
+            "glow",
+            "fill",
+            "tint",
+            "slider"
+          ]
+        },
+        "amount": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000
+        },
+        "radius": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "intensity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "color": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 7,
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "repeatEdges": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "handle",
+        "layerId",
+        "effect"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_marker",
+    "description": "Set a composition or layer marker at the given time.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "time": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "duration": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        }
+      },
+      "required": [
+        "handle",
+        "time",
+        "comment"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_preflight",
+    "description": "Check composition size, layer count, live text, missing footage, keyframes, work area and font names.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        }
+      },
+      "required": [
+        "handle"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_preview",
+    "description": "Render a real full-resolution PNG at a composition time. Review it before saving or queuing.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "time": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        }
+      },
+      "required": [
+        "handle"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_save_project",
+    "description": "Save the managed project to a new .aep file under renders. Requires an up-to-date preview. Does not overwrite.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        }
+      },
+      "required": [
+        "handle"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_render_queue",
+    "description": "Read the render queue and available output module template names, without starting a render.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_queue",
+    "description": "Add a previewed composition to the native render queue using an installed output module template. No automatic rendering.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "template": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\r\\n\\t]+$"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10800
+        },
+        "duration": {
+          "type": "number",
+          "minimum": 0.04,
+          "maximum": 10800
+        }
+      },
+      "required": [
+        "handle"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ae_render",
+    "description": "Render only a job queued by this connection, with no other queued jobs. Blocks AE during rendering. Use only on user request.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "job": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        }
+      },
+      "required": [
+        "handle",
+        "job"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

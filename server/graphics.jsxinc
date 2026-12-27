@@ -1,0 +1,301 @@
+// AE-native layers and shape geometry. All property names are locale-independent.
+function aeGraphics(h){
+    var has=h.has,eq=h.eq,fail=h.fail,rgb=h.rgb;
+    function isAV(l){
+        // ExtendScript's instanceof does not reliably traverse the native AVLayer hierarchy.
+        return l instanceof AVLayer||l instanceof ShapeLayer||l instanceof TextLayer;
+    }
+    var names={blur:"ADBE Gaussian Blur 2",glow:"ADBE Glo2",fill:"ADBE Fill",tint:"ADBE Tint",slider:"ADBE Slider Control"};
+    var fields={blur:{radius:1,repeatEdges:3},glow:{radius:3,intensity:4},fill:{color:2},tint:{amount:3},slider:{amount:1}};
+    function prop(group,name){
+        var p=group&&group.property(name);
+        if(!p)fail("Property not available on this layer: "+name);
+        return p;
+    }
+    function find(g,match){
+        if(g)for(var i=1;i<=g.numProperties;i++){
+            var p=g.property(i);
+            if(p.matchName===match)return p;
+        }
+        return null;
+    }
+    function writable(p){
+        if(!p)fail("Missing property.");
+        if(p.numKeys||p.expressionEnabled)fail("Property has keys or an expression. Use ae_keyframes or edit in AE.");
+        if(p.isSeparationLeader&&p.dimensionsSeparated)fail("Use a position with joined dimensions.");
+        return p;
+    }
+    function set(p,v){writable(p).setValue(v);}
+    function vector(p,v,flexible){
+        var curr=p.value,n=curr.length;
+        if(n===v.length)return v.slice(0);
+        if(flexible&&n===3&&v.length===2)return [v[0],v[1],curr[2]];
+        fail("The layer requires "+n+" coordinates.");
+    }
+    function rgba(p,hex){var value=rgb(hex);if(p.value.length===4)value.push(1);return value;}
+    function transform(l,key){return prop(prop(l,"ADBE Transform Group"),key);}
+    function createPath(knots,closed){
+        var s=new Shape(),v=[],a=[],b=[],i,k;
+        for(i=0;i<knots.length;i++){
+            k=knots[i];v.push(k.point);a.push(k.inTangent||[0,0]);b.push(k.outTangent||[0,0]);
+        }
+        s.vertices=v;s.inTangents=a;s.outTangents=b;s.closed=!!closed;
+        return s;
+    }
+    function textEdit(l,a,fresh){
+        if(!(l instanceof TextLayer))fail("Text layer required.");
+        var p=prop(prop(l,"ADBE Text Properties"),"ADBE Text Document"),d=p.value;
+        var anchor,rect,write=!!(a.text||a.font||a.fontSize||a.fill||has(a,"tracking")||a.leading||a.align);
+        if(eq(a.centerAnchor,fresh))anchor=writable(transform(l,"ADBE Anchor Point"));
+        if(write){
+            writable(p);
+            if(a.text)d.text=a.text.replace(/\r\n|\n/g,"\r");
+            if(a.font){
+                if(app.fonts&&typeof app.fonts.getFontsByPostScriptName==="function"){
+                    var fonts=app.fonts.getFontsByPostScriptName(a.font);
+                    if(!fonts||!fonts.length)fail("Font not installed. Select a PostScript name from ae_fonts.");
+                }
+                d.font=a.font;
+            }
+            if(a.fontSize||fresh)d.fontSize=a.fontSize||80;
+            if(a.fill||fresh){d.applyFill=true;d.fillColor=rgb(a.fill||"#FFFFFF");}
+            if(fresh)d.applyStroke=false;
+            if(has(a,"tracking"))d.tracking=a.tracking;
+            if(a.leading){d.leading=a.leading;d.autoLeading=false;}
+            if(a.align||fresh)d.justification=({left:ParagraphJustification.LEFT_JUSTIFY,center:ParagraphJustification.CENTER_JUSTIFY,right:ParagraphJustification.RIGHT_JUSTIFY})[a.align||"center"];
+            p.setValue(d);
+        }
+        if(anchor){
+            rect=l.sourceRectAtTime(l.inPoint,false);
+            anchor.setValue(vector(anchor,[rect.left+rect.width/2,rect.top+rect.height/2],true));
+        }
+    }
+    function groupOf(l){
+        if(!(l instanceof ShapeLayer))fail("Shape layer required.");
+        var group=find(prop(l,"ADBE Root Vectors Group"),"ADBE Vector Group");
+        if(!group)fail("This shape has no native graphics group.");
+        return prop(group,"ADBE Vectors Group");
+    }
+    function geometry(l,a){
+        var g=prop(l,"ADBE Root Vectors Group").addProperty("ADBE Vector Group");
+        g.name="Artwork";
+        var body=prop(g,"ADBE Vectors Group"),p;
+        if(a.shape==="rect"){
+            p=body.addProperty("ADBE Vector Shape - Rect");
+            set(prop(p,"ADBE Vector Rect Size"),a.size);
+            set(prop(p,"ADBE Vector Rect Roundness"),a.roundness||0);
+        }else if(a.shape==="ellipse"){
+            p=body.addProperty("ADBE Vector Shape - Ellipse");
+            set(prop(p,"ADBE Vector Ellipse Size"),a.size);
+        }else if(a.shape==="path"){
+            p=body.addProperty("ADBE Vector Shape - Group");
+            set(prop(p,"ADBE Vector Shape"),createPath(a.knots,a.closed));
+        }else{
+            p=body.addProperty("ADBE Vector Shape - Star");
+            set(prop(p,"ADBE Vector Star Type"),a.shape==="star"?1:2);
+            set(prop(p,"ADBE Vector Star Points"),a.points);
+            set(prop(p,"ADBE Vector Star Outer Radius"),a.radius);
+            if(a.shape==="star")set(prop(p,"ADBE Vector Star Inner Radius"),a.innerRadius);
+        }
+        paint(l,a);
+    }
+    function paint(l,a){
+        var g=groupOf(l),checks=[],i,x,p,q,existing;
+        function edit(match,key,value,color){checks.push({match:match,key:key,value:value,color:color});}
+        // Do not retain child property references when adding an indexed group.
+        if(a.fill)edit("ADBE Vector Graphic - Fill","ADBE Vector Fill Color",a.fill,true);
+        if(a.stroke)edit("ADBE Vector Graphic - Stroke","ADBE Vector Stroke Color",a.stroke,true);
+        existing=find(g,"ADBE Vector Graphic - Stroke");
+        if(!existing&&(a.strokeWidth||a.cap)&&!a.stroke)fail("Set stroke before editing the stroke width or cap.");
+        if(a.strokeWidth||(a.stroke&&!existing))edit("ADBE Vector Graphic - Stroke","ADBE Vector Stroke Width",a.strokeWidth||2);
+        if(a.cap)edit("ADBE Vector Graphic - Stroke","ADBE Vector Stroke Line Cap",({butt:1,round:2,square:3})[a.cap]);
+        if(has(a,"trimStart"))edit("ADBE Vector Filter - Trim","ADBE Vector Trim Start",a.trimStart);
+        if(has(a,"trimEnd"))edit("ADBE Vector Filter - Trim","ADBE Vector Trim End",a.trimEnd);
+        if(has(a,"trimOffset"))edit("ADBE Vector Filter - Trim","ADBE Vector Trim Offset",a.trimOffset);
+        for(i=0;i<checks.length;i++){
+            x=checks[i];p=find(g,x.match);
+            if(p)writable(prop(p,x.key));
+        }
+        for(i=0;i<checks.length;i++){
+            x=checks[i];p=find(g,x.match)||g.addProperty(x.match);q=prop(p,x.key);
+            set(q,x.color?rgba(q,x.value):x.value);
+        }
+    }
+    function effect(l,a){
+        var g=prop(l,"ADBE Effect Parade"),match=names[a.effect],p=find(g,match),added=!p,k,i,q,controls=fields[a.effect],values=[];
+        if(added){
+            if(!g.canAddProperty(match))fail("This effect is not available in After Effects: "+match);
+            p=g.addProperty(match);
+        }
+        try{
+            for(k in controls)if(has(controls,k)&&has(a,k)){
+                q=writable(prop(p,controls[k]));
+                var next=a[k];
+                if(k==="color")next=rgba(q,a[k]);
+                else if(k==="repeatEdges")next=a[k]?1:0;
+                values.push({p:q,v:next,old:q.value});
+            }
+            for(i=0;i<values.length;i++)values[i].p.setValue(values[i].v);
+            return {layerId:l.id,effect:a.effect,matchName:match,index:p.propertyIndex,added:added};
+        }catch(e){
+            if(added){try{p.remove();}catch(ignore){}}
+            else for(i=0;i<values.length;i++)try{values[i].p.setValue(values[i].old);}catch(ignore2){}
+            throw e;
+        }
+    }
+    function mask(l,a){
+        var g=prop(l,"ADBE Mask Parade"),m=g.addProperty("ADBE Mask Atom");
+        try{
+            if(a.name)m.name=a.name;
+            set(prop(m,"ADBE Mask Shape"),createPath(a.knots,true));
+            m.maskMode=({add:MaskMode.ADD,subtract:MaskMode.SUBTRACT,intersect:MaskMode.INTERSECT,none:MaskMode.NONE})[a.mode||"add"];
+            if(has(a,"inverted"))m.inverted=a.inverted;
+            if(has(a,"feather"))set(prop(m,"ADBE Mask Feather"),[a.feather,a.feather]);
+            if(has(a,"expansion"))set(prop(m,"ADBE Mask Offset"),a.expansion);
+            if(has(a,"opacity"))set(prop(m,"ADBE Mask Opacity"),a.opacity);
+            return {layerId:l.id,index:m.propertyIndex,name:String(m.name),points:a.knots.length};
+        }catch(e){try{m.remove();}catch(ignore){}throw e;}
+    }
+    function matte(r,l,a){
+        if(typeof l.setTrackMatte!=="function")fail("Track mattes require an AV layer and After Effects 23 or newer.");
+        if(a.mode==="none"){
+            if(l.hasTrackMatte)l.removeTrackMatte();
+        }else{
+            var source=h.target(r,a.matteId,true),t=source,limit=r.c.numLayers+1;
+            if(!isAV(source))fail("Choose an AV layer for a track matte.");
+            while(t&&limit--){if(t.id===l.id)fail("Circular track matte.");t=t.trackMatteLayer;}
+            if(limit<0)fail("Circular track matte.");
+            l.setTrackMatte(source,({alpha:TrackMatteType.ALPHA,alphaInverted:TrackMatteType.ALPHA_INVERTED,luma:TrackMatteType.LUMA,lumaInverted:TrackMatteType.LUMA_INVERTED})[a.mode]);
+        }
+        return {layerId:l.id,matteId:l.trackMatteLayer?l.trackMatteLayer.id:0,mode:a.mode};
+    }
+    function parent(r,l,a){
+        var newParent=a.parentId?h.target(r,a.parentId,false):null,t=newParent,n=r.c.numLayers+1;
+        while(t&&n--){if(t.id===l.id)fail("Circular parenting is not allowed.");t=t.parent;}
+        if(n<0)fail("Circular parenting is not allowed.");
+        l.parent=newParent;
+        return h.info(l,false);
+    }
+    function nested(source,dest){
+        var pending=[source],seen={},t,i,q;
+        while(pending.length){
+            t=pending.pop();
+            if(t.id===dest.id)fail("Circular nested composition.");
+            if(seen["c"+t.id])continue;
+            seen["c"+t.id]=true;
+            for(i=1;i<=t.numLayers;i++){
+                q=t.layer(i).source;
+                if(q&&q instanceof CompItem)pending.push(q);
+            }
+        }
+        return source;
+    }
+    function timing(c,l,a){
+        var shift=has(a,"startTime")?a.startTime-l.startTime:0;
+        var start=eq(a.inPoint,l.inPoint+shift),end=eq(a.outPoint,l.outPoint+shift);
+        if(has(a,"inPoint"))h.checkTime(c,start,false);
+        if(has(a,"outPoint"))h.checkTime(c,end,true);
+        if(start>=end||start>=c.duration||end<=0)fail("Layer interval does not overlap the composition.");
+        if(has(a,"startTime"))l.startTime=a.startTime;
+        if(has(a,"outPoint")&&end>l.inPoint)l.outPoint=end;
+        if(has(a,"inPoint"))l.inPoint=start;
+        if(has(a,"outPoint"))l.outPoint=end;
+    }
+    function layer(c,l,a){
+        var av=isAV(l);
+        if(!av&&(has(a,"audio")||has(a,"motionBlur")||has(a,"threeD")||a.blend))fail("Choose an AV layer for these switches.");
+        if(has(a,"audio")&&!l.hasAudio)fail("This layer does not contain audio.");
+        if(has(a,"inPoint")||has(a,"outPoint")||has(a,"startTime"))timing(c,l,a);
+        if(a.name)l.name=a.name;
+        if(has(a,"label"))l.label=a.label;
+        if(has(a,"enabled"))l.enabled=a.enabled;
+        if(has(a,"shy"))l.shy=a.shy;
+        if(has(a,"motionBlur"))l.motionBlur=a.motionBlur;
+        if(has(a,"threeD"))l.threeDLayer=a.threeD;
+        if(has(a,"audio"))l.audioEnabled=a.audio;
+        if(a.blend)l.blendingMode=({normal:BlendingMode.NORMAL,add:BlendingMode.ADD,screen:BlendingMode.SCREEN,multiply:BlendingMode.MULTIPLY,overlay:BlendingMode.OVERLAY,softLight:BlendingMode.SOFT_LIGHT,difference:BlendingMode.DIFFERENCE})[a.blend];
+        if(a.order==="front")l.moveToBeginning();
+        if(a.order==="back")l.moveToEnd();
+        return h.info(l,false);
+    }
+    function make(key,r,original,a){
+        var c=r.c,ls=c.layers,center=[c.width/2,c.height/2],l=null,footage=null,io,p,v,d,src,scale,opts,special=false;
+        if(has(a,"inPoint"))h.checkTime(c,a.inPoint,false);
+        if(has(a,"outPoint"))h.checkTime(c,a.outPoint,true);
+        try{
+            if(key==="duplicate"){
+                if(a.offset&&(original.outPoint+a.offset<=0||original.inPoint+a.offset>=c.duration))fail("Duplicate would be outside the composition.");
+                l=original.duplicate();
+                if(a.name)l.name=a.name;
+                if(a.offset)l.startTime+=a.offset;
+                return h.track(r,l);
+            }
+            if(key==="add_text")l=ls.addText(a.text.replace(/\r\n|\n/g,"\r"));
+            else if(key==="add_shape")l=ls.addShape();
+            else if(key==="add_solid"){
+                l=ls.addSolid(rgb(a.color),a.name||"Solid",a.width||c.width,a.height||c.height,1,c.duration);
+                footage=l.source;
+                if(a.adjustment)l.adjustmentLayer=true;
+            }else if(key==="add_null"){l=ls.addNull(c.duration);footage=l.source;}
+            else if(key==="add_precomp"){src=nested(h.managed(a.sourceHandle).c,c);l=ls.add(src);}
+            else if(key==="import"){
+                io=new ImportOptions(h.env.asset(a.file));io.sequence=false;
+                if(!io.canImportAs(ImportAsType.FOOTAGE))fail("AE cannot import this file as footage.");
+                io.importAs=ImportAsType.FOOTAGE;footage=app.project.importFile(io);
+                l=ls.add(footage);
+            }else if(key==="add_camera"){
+                special=true;l=ls.addCamera(a.name||"Camera",center);
+                if(a.zoom)set(prop(prop(l,"ADBE Camera Options Group"),"ADBE Camera Zoom"),a.zoom);
+            }else if(key==="add_light"){
+                special=true;l=ls.addLight(a.name||"Light",center);
+                l.lightType=({point:LightType.POINT,parallel:LightType.PARALLEL,spot:LightType.SPOT,ambient:LightType.AMBIENT})[a.kind||"point"];
+                opts=prop(l,"ADBE Light Options Group");
+                if(a.color)set(prop(opts,"ADBE Light Color"),rgb(a.color));
+                if(has(a,"intensity"))set(prop(opts,"ADBE Light Intensity"),a.intensity);
+            }else fail("Unsupported graphics operation.");
+            if(a.name)l.name=a.name;
+            if(has(a,"label"))l.label=a.label;
+            // The user's AE preference may otherwise start new layers at the playhead.
+            l.startTime=0;
+            if(!special){
+                if(has(a,"threeD"))l.threeDLayer=a.threeD;
+                if(key==="add_text")textEdit(l,a,true);
+                if(key==="add_shape")geometry(l,a);
+                if(key==="import"&&a.fit&&a.fit!=="native"){
+                    if(!footage.hasVideo||!footage.width||!footage.height)fail("Only visual footage can be fitted.");
+                    d=c.width/(footage.width*footage.pixelAspect);v=c.height/footage.height;
+                    scale=100*(a.fit==="contain"?Math.min(d,v):Math.max(d,v));
+                    p=transform(l,"ADBE Scale");
+                    set(p,p.value.length===3?[scale,scale,scale]:[scale,scale]);
+                }
+                if(has(a,"opacity"))set(transform(l,"ADBE Opacity"),a.opacity);
+            }
+            if(a.position||(!special&&!(key==="import"&&!footage.hasVideo))){
+                p=transform(l,"ADBE Position");
+                set(p,vector(p,a.position||center,true));
+            }
+            if(!special){
+                if(!has(a,"inPoint")&&!has(a,"outPoint")){
+                    l.inPoint=0;
+                    if(key!=="import"&&key!=="add_precomp")l.outPoint=c.duration;
+                }else timing(c,l,a);
+            }
+            return h.track(r,l);
+        }catch(e){
+            if(l)try{l.remove();}catch(ignore){}
+            if(footage)try{if(!footage.usedIn.length)footage.remove();}catch(ignore2){}
+            throw e;
+        }
+    }
+    h.prop=prop;h.find=find;h.writable=writable;h.vector=vector;h.groupOf=groupOf;h.effects=names;h.isAV=isAV;
+    return function(key,r,l,a){
+        if(key==="edit_text"){textEdit(l,a,false);return h.info(l,false);}
+        if(key==="shape_style"){paint(l,a);return h.info(l,false);}
+        if(key==="parent")return parent(r,l,a);
+        if(key==="layer")return layer(r.c,l,a);
+        if(key==="effect")return effect(l,a);
+        if(key==="mask")return mask(l,a);
+        if(key==="matte")return matte(r,l,a);
+        return make(key,r,l,a);
+    };
+}

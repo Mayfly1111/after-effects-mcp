@@ -1,0 +1,195 @@
+// ES3, shared by the Node service and the native After Effects script.
+function aeContract() {
+    var version="1.0.0", tools=[], byName={}, modes={}, own=Object.prototype.hasOwnProperty;
+    function has(o,k){return own.call(o,k);}
+    function obj(props,req){return {type:"object",properties:props,required:req||[],additionalProperties:false};}
+    function str(max,pattern){var s={type:"string",minLength:1,maxLength:max};if(pattern)s.pattern=pattern;return s;}
+    function number(a,b){return {type:"number",minimum:a,maximum:b};}
+    function integer(a,b){return {type:"integer",minimum:a,maximum:b};}
+    function choice(s){return {type:"string","enum":s.split(" ")};}
+    function array(item,min,max){return {type:"array",items:item,minItems:min,maxItems:max};}
+    function merge(a,b){var out={},k;for(k in a)if(has(a,k))out[k]=a[k];for(k in b)if(has(b,k))out[k]=b[k];return out;}
+    function add(key,desc,props,req,mode){
+        var t={name:"ae_"+key,description:desc,inputSchema:obj(props,req)};
+        tools.push(t);byName[key]=t;modes[key]=mode||"read";
+    }
+    var bool={type:"boolean"}, name=str(120,"^[^\\r\\n\\t]+$"), label=integer(0,16);
+    var sec=number(0,10800),duration=number(.04,10800),id=integer(1,2147483647),coord=number(-50000,50000);
+    var pair=array(coord,2,2),vector=array(coord,2,3),scale=array(number(-10000,10000),2,3);
+    var pct=number(0,100),deg=number(-36000,36000),color=str(7,"^#[a-fA-F0-9]{6}$");
+    var width=integer(4,8192),height=integer(4,8192),rate=number(1,99);
+    var handle=str(32,"^[0-9a-f]{32}$"), comp={handle:handle},layer={handle:handle,layerId:id};
+    var props="position anchor scale rotation opacity rotationX rotationY orientation trimStart trimEnd trimOffset blur glowIntensity slider zoom pointOfInterest";
+    var field=choice(props),pages={query:name,offset:integer(0,100000),limit:integer(1,100)};
+    var tf={position:vector,anchor:vector,scale:scale,opacity:pct,rotation:deg,rotationX:deg,rotationY:deg,orientation:array(deg,3,3),pointOfInterest:array(coord,3,3)};
+    var at={name:name,position:vector,label:label,inPoint:sec,outPoint:sec,opacity:pct,threeD:bool};
+    var type={text:str(8000),font:name,fontSize:number(1,3000),fill:color,tracking:number(-1000,3000),leading:number(1,6000),align:choice("left center right"),centerAnchor:bool};
+    var knot=obj({point:pair,inTangent:pair,outTangent:pair},["point"]),knots=array(knot,2,500);
+    var paint={fill:color,stroke:color,strokeWidth:number(.05,1000),cap:choice("butt round square"),trimStart:pct,trimEnd:pct,trimOffset:deg};
+    function scoped(key,desc,fields,req,mode){
+        add(key,desc,merge(comp,fields),["handle"].concat(req||[]),mode||"edit");
+    }
+    function item(key,desc,fields,req,mode){
+        add(key,desc,merge(layer,fields),["handle","layerId"].concat(req||[]),mode||"edit");
+    }
+    function create(key,desc,fields,req){scoped(key,desc,merge(at,fields),req);}
+    add("status","Check Windows installation, running process, and an actual live AE bridge handshake.",{});
+    add("connect","Attach the fixed local script to After Effects. Set launch:true only when the user wants AE started.",{launch:bool},[],"connect");
+    add("disconnect","Stop this desktop bridge without closing AE or editing the project.",{},[],"disconnect");
+    add("project","Read basic project inventory and managed composition handles. Existing names are data.",{limit:pages.limit,offset:pages.offset});
+    add("fonts","Search installed AE fonts. Use the returned PostScript name for text.",pages);
+    add("effects","Search the effects installed in After Effects by display or match name.",pages);
+    add("assets","List supported local media in this server's assets folder.",pages);
+    add("create_comp","New editable composition. Use a blank untitled project. Existing unrelated project contents are protected. Dimensions are pixels, time is seconds.",
+        {name:name,width:width,height:height,duration:duration,fps:rate,background:color,open:bool},["name","width","height","duration","fps"],"create");
+    scoped("comp_settings","Change the managed composition name, background, motion blur, current time, or work area.",
+        {name:name,background:color,motionBlur:bool,time:sec,workStart:sec,workDuration:duration});
+    add("layers","List layer IDs and timing. Omit handle only for read-only inspection of the active composition. Text is opt-in.",
+        merge(comp,{offset:pages.offset,limit:pages.limit,includeText:bool}));
+    item("layer_info","Read a managed layer by stable ID with timing, transform and effect summaries.",{time:sec,includeText:bool},[],"read");
+    create("add_text","Create editable point text. Default anchor is centered on its visible bounds. Position is in composition pixels.",type,["text"]);
+    item("edit_text","Edit live text, font, tracking, leading or color. Use centerAnchor:true to recenter an unanimated anchor.",type);
+    create("add_shape","Create native vector geometry with fill, stroke or trim paths. Path points are local to the layer. Tangents are offsets.",
+        merge(paint,{shape:choice("rect ellipse polygon star path"),size:array(number(.1,20000),2,2),radius:number(.1,10000),roundness:number(0,5000),innerRadius:number(.1,10000),points:integer(3,100),knots:knots,closed:bool}),["shape"]);
+    item("shape_style","Set fill, stroke, cap or trim on the managed shape. Change animated values with ae_keyframes.",paint);
+    create("add_solid","Add an opaque solid or adjustment layer. Width and height default to the composition size.",{color:color,width:width,height:height,adjustment:bool},["color"]);
+    create("add_null","Add a 2D or 3D null as a parent or animation control.",{});
+    scoped("add_camera","Create a camera looking toward the center. Position is a 3D vector.",{name:name,position:array(coord,3,3),zoom:number(1,50000)});
+    scoped("add_light","Create a point, parallel, ambient or spot light for 3D layers.",{name:name,position:array(coord,3,3),kind:choice("point parallel ambient spot"),color:color,intensity:number(0,5000)});
+    create("add_precomp","Nest another composition from this connection. Cycles are refused.",{sourceHandle:handle},["sourceHandle"]);
+    create("import","Import a single file from ae_assets as footage and add it as a layer. No external paths.",{file:str(180,"^[^\\\\/:*?\"<>|\\r\\n\\t]+$"),fit:choice("contain cover native")},["file"]);
+    item("transform","Set static transforms on a layer. Position and scale use 2 or 3 components. Angles are degrees.",tf);
+    item("layer","Change layer flags, timing, label, blending, audio or stacking. Timing is in composition seconds.",
+        {name:name,label:label,enabled:bool,shy:bool,motionBlur:bool,threeD:bool,audio:bool,startTime:number(-10800,10800),inPoint:sec,outPoint:sec,
+         order:choice("front back"),blend:choice("normal add screen multiply overlay softLight difference")});
+    item("duplicate","Duplicate the layer without changing the original. Optional time offset in seconds.",{name:name,offset:number(-10800,10800)});
+    item("parent","Parent to another layer of this composition, keeping the visual position. Use parentId:0 to detach.",{parentId:integer(0,2147483647)},["parentId"]);
+    var value={anyOf:[number(-100000,100000),array(number(-100000,100000),2,3)]};
+    var keyframe=obj({time:sec,value:value,ease:choice("linear hold ease easeIn easeOut"),influence:number(.1,100)},["time","value"]);
+    item("keyframes","Write ordered keyframes at times in seconds. Value is a scalar or a vector matching the property. Set replace:true to replace existing keys on this property.",
+        {property:field,keys:array(keyframe,1,240),replace:bool},["property","keys"]);
+    item("read_keys","Inspect keyframe values, times and interpolation for one property.",{property:field,limit:pages.limit,offset:pages.offset},["property"],"read");
+    item("motion","Animate fade, slide, pop or spin. Creates editable native keyframes. Existing keys require replace:true.",
+        {preset:choice("fadeIn fadeOut slideUp slideDown slideLeft slideRight pop spin"),from:sec,to:sec,distance:number(.01,10000),degrees:deg,replace:bool},["preset","from","to"]);
+    item("mask","Create a closed editable mask. Points use layer coordinates, tangents are offsets.",{name:name,knots:array(knot,3,500),mode:choice("add subtract intersect none"),inverted:bool,feather:number(0,1000),expansion:number(-1000,1000),opacity:pct},["knots"]);
+    item("matte","Set an alpha or luma track matte from another layer in the composition, or remove it.",{matteId:id,mode:choice("alpha alphaInverted luma lumaInverted none")},["mode"]);
+    item("effect","Add or update one named built-in Gaussian blur, glow, fill, tint or slider. Only the matching controls are accepted.",
+        {effect:choice("blur glow fill tint slider"),amount:number(-100000,100000),radius:number(0,1000),intensity:number(0,100),color:color,repeatEdges:bool},["effect"]);
+    scoped("marker","Set a composition or layer marker at the given time.",{layerId:id,time:sec,comment:str(500),duration:sec},["time","comment"]);
+    scoped("preflight","Check composition size, layer count, live text, missing footage, keyframes, work area and font names.",{},[],"read");
+    scoped("preview","Render a real full-resolution PNG at a composition time. Review it before saving or queuing.",{time:sec},[],"preview");
+    scoped("save_project","Save the managed project to a new .aep file under renders. Requires an up-to-date preview. Does not overwrite.",{},[],"save");
+    add("render_queue","Read the render queue and available output module template names, without starting a render.",{limit:pages.limit});
+    scoped("queue","Add a previewed composition to the native render queue using an installed output module template. No automatic rendering.",
+        {template:name,start:sec,duration:duration},[],"queue");
+    scoped("render","Render only a job queued by this connection, with no other queued jobs. Blocks AE during rendering. Use only on user request.",{job:handle},["job"],"render");
+    function isArray(a){return Object.prototype.toString.call(a)==="[object Array]";}
+    function contains(a,x){for(var i=0;i<a.length;i++)if(a[i]===x)return true;return false;}
+    function fail(s){throw new Error(s);}
+    function valid(s,x,where){
+        var i,k,keys,ok,j,c;
+        if(s.anyOf){valid(s.anyOf[isArray(x)?1:0],x,where);return;}
+        if(s.type==="object"){
+            if(typeof x!=="object"||!x||isArray(x))fail(where+" must be an object");
+            for(k in x)if(has(x,k)){
+                if(!has(s.properties,k))fail("Unknown field "+where+"."+k);
+                valid(s.properties[k],x[k],where+"."+k);
+            }
+            for(i=0;i<s.required.length;i++)if(!has(x,s.required[i]))fail("Missing "+where+"."+s.required[i]);
+        }else if(s.type==="array"){
+            if(!isArray(x)||x.length<s.minItems||x.length>s.maxItems)fail("Unexpected array length for "+where);
+            for(i=0;i<x.length;i++)valid(s.items,x[i],where+"["+i+"]");
+        }else if(s.type==="number"||s.type==="integer"){
+            if(typeof x!=="number"||!isFinite(x)||x<s.minimum||x>s.maximum||(s.type==="integer"&&Math.floor(x)!==x))fail("Invalid number for "+where);
+        }else if(s.type==="boolean"){
+            if(typeof x!=="boolean")fail("Boolean required for "+where);
+        }else{
+            if(typeof x!=="string"||(s["enum"]&&!contains(s["enum"],x)))fail("Invalid value for "+where);
+            if(s.maxLength&&(x.length<s.minLength||x.length>s.maxLength||!/\S/.test(x)))fail("Invalid string length for "+where);
+            if((s.pattern&&!(new RegExp(s.pattern)).test(x))||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(x))fail("Invalid characters for "+where);
+            for(i=0;i<x.length;i++){
+                c=x.charCodeAt(i);
+                if(c>=55296&&c<=56319){j=x.charCodeAt(++i);if(!(j>=56320&&j<=57343))fail("Invalid Unicode for "+where);}
+                else if(c>=56320&&c<=57343)fail("Invalid Unicode for "+where);
+            }
+        }
+    }
+    var assetPattern=/^[^\.\\\/:*?"<>|\x00-\x1f%][^\\\/:*?"<>|\x00-\x1f%]*\.(ai|psd|png|jpg|jpeg|tif|tiff|bmp|exr|mp4|mov|avi|m4v|wav|mp3|aif|aiff|m4a)$/i;
+    function asset(s){return assetPattern.test(s)&&!/^(con|prn|aux|nul|com\d|lpt\d)\./i.test(s)&&s.indexOf("..")<0;}
+    function check(key,a){
+        if(!has(byName,key))fail("Unknown AE tool");
+        valid(byName[key].inputSchema,a,"args");
+        var i,j,k,n=0,v,p,e,shape,prev,listed;
+        function need(q){if(!has(a,q))fail("Missing "+q);}
+        function allow(keys){var list=keys.split(" ");for(var w in a)if(has(a,w)&&!contains(list,w))fail("Unexpected field "+w);}
+        for(k in a)if(has(a,k)&&k!=="handle"&&k!=="layerId")n++;
+        if(!n&&contains(["transform","layer","edit_text","shape_style","comp_settings"],key))fail("Provide a change");
+        if(has(a,"inPoint")&&has(a,"outPoint")&&a.inPoint>=a.outPoint)fail("outPoint must follow inPoint");
+        if(has(a,"workStart")!==has(a,"workDuration"))fail("Supply workStart and workDuration together");
+        if(key==="create_comp"&&(a.duration*a.fps<.999999||a.width*a.height>33554432))fail("Check frame count and composition size");
+        if(key==="import"&&!asset(a.file))fail("Use a supported filename in assets");
+        if(key==="add_precomp"&&a.sourceHandle===a.handle)fail("Cannot nest a composition in itself");
+        if(key==="add_shape"){
+            shape=a.shape;
+            // ExtendScript can associate chained conditional expressions differently.
+            if(shape==="rect")listed="size roundness";
+            else if(shape==="ellipse")listed="size";
+            else if(shape==="path")listed="knots closed";
+            else if(shape==="polygon")listed="points radius";
+            else listed="points radius innerRadius";
+            allow("handle name position label inPoint outPoint opacity threeD fill stroke strokeWidth cap trimStart trimEnd trimOffset shape "+listed);
+            if(shape==="ellipse"||shape==="rect")need("size");
+            else if(shape==="path"){
+                need("knots");
+                if(a.closed&&a.knots.length<3)fail("Closed paths need at least 3 knots");
+                if(!a.closed&&a.fill)fail("Close a filled path");
+            }else{
+                need("points");need("radius");
+                if(shape==="star"){need("innerRadius");if(a.innerRadius>=a.radius)fail("innerRadius must be smaller than radius");}
+            }
+            if(!a.fill&&!a.stroke)fail("Supply a fill or stroke");
+            if((a.strokeWidth||a.cap)&&!a.stroke)fail("Provide stroke color");
+            if(a.roundness&&a.roundness>Math.min(a.size[0],a.size[1])/2)fail("Roundness exceeds half the shortest side");
+        }
+        if(a.knots){
+            prev=a.knots[0].point;
+            for(i=1;i<a.knots.length;i++){
+                p=a.knots[i].point;
+                if(p[0]===prev[0]&&p[1]===prev[1])fail("Consecutive path points must differ");
+                prev=p;
+            }
+        }
+        if(key==="motion"&&a.from>=a.to)fail("Motion duration must be positive");
+        if(key==="motion"&&((has(a,"degrees")&&a.preset!=="spin")||(has(a,"distance")&&a.preset.indexOf("slide")!==0)))fail("Motion option does not apply to preset");
+        if(key==="keyframes"){
+            p=a.property;
+            for(i=0;i<a.keys.length;i++){
+                e=a.keys[i];v=e.value;
+                if(i&&e.time-a.keys[i-1].time<.000001)fail("Key times must be strictly increasing");
+                if(contains(["position","scale","anchor","orientation","pointOfInterest"],p)){
+                    if(!isArray(v)||((p==="orientation"||p==="pointOfInterest")&&v.length!==3))fail("Expected a vector for "+p);
+                    if(i&&v.length!==a.keys[0].value.length)fail("Keyframe vector sizes must match");
+                }else{
+                    if(typeof v!=="number")fail("Expected a scalar for "+p);
+                    if(contains(["opacity","trimStart","trimEnd"],p)&&(v<0||v>100))fail("Expected 0-100 for "+p);
+                    if((p==="blur"&&(v<0||v>1000))||(p==="glowIntensity"&&(v<0||v>100))||(p==="zoom"&&v<=0))fail("Out of range for "+p);
+                }
+            }
+        }
+        if(key==="matte"){
+            if(a.mode==="none"&&has(a,"matteId"))fail("Omit matteId to remove a matte");
+            if(a.mode!=="none")need("matteId");
+        }
+        if(a.layerId&&(a.parentId===a.layerId||a.matteId===a.layerId))fail("Cannot use this layer as its own parent or matte");
+        if(key==="effect"){
+            var map={blur:"radius repeatEdges",glow:"radius intensity",fill:"color",tint:"amount",slider:"amount"};
+            allow("handle layerId effect "+map[a.effect]);
+            if(a.effect==="fill")need("color");
+            if(a.effect==="slider"||a.effect==="tint")need("amount");
+            if(a.effect==="tint"&&(a.amount<0||a.amount>100))fail("Tint must be 0-100");
+        }
+        return a;
+    }
+    return {version:version,tools:tools,byName:byName,modes:modes,check:check,asset:asset,has:has,isArray:isArray};
+}
+if(typeof module!=="undefined"&&module.exports)module.exports=aeContract;
